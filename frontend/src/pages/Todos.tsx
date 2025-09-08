@@ -14,6 +14,11 @@ export default function TodosPage() {
   const [limit, setLimit] = useState<number>(10);
   const [completedFilter, setCompletedFilter] = useState<"all" | "completed" | "pending">("all");
   const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState<string>("");
+  const [editDescription, setEditDescription] = useState<string>("");
+  const [savingEdit, setSavingEdit] = useState<boolean>(false);
+  const canSaveEdit = useMemo(() => editTitle.trim().length > 0 && !savingEdit, [editTitle, savingEdit]);
 
   const canSubmit = useMemo(() => title.trim().length > 0 && !submitting, [title, submitting]);
 
@@ -117,6 +122,35 @@ export default function TodosPage() {
     }
   }
 
+  function startEdit(todo: Todo) {
+    setEditingId(todo.id as unknown as string);
+    setEditTitle(todo.title as unknown as string);
+    setEditDescription((todo as any).description || "");
+  }
+
+  function cancelEdit() {
+    setEditingId(null);
+    setEditTitle("");
+    setEditDescription("");
+  }
+
+  async function saveEdit(id: string) {
+    try {
+      if (!editTitle.trim()) return;
+      setSavingEdit(true);
+      const updated = await TodosApi.update(id, {
+        title: editTitle.trim(),
+        description: editDescription || null,
+      } as any);
+      setTodos((prev) => prev?.map((t) => (t.id === id ? (updated as unknown as Todo) : t)) || null);
+      cancelEdit();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to save edits");
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
   const visibleTodos = useMemo(() => todos || [], [todos]);
 
   return (
@@ -202,33 +236,81 @@ export default function TodosPage() {
           {visibleTodos && visibleTodos.length > 0 ? (
             visibleTodos.map((t) => (
               <li key={t.id} className="p-4 flex items-center justify-between gap-3 hover:bg-slate-50 transition-colors">
-                <div className="min-w-0">
-                  <p className="font-medium text-slate-800 truncate flex items-center gap-2">
-                    {t.title}
-                    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${t.completed ? "bg-green-100 text-green-700" : "bg-amber-100 text-amber-800"}`}>
-                      {t.completed ? "Completed" : "Pending"}
-                    </span>
-                  </p>
-                  {t.description ? (
-                    <p className="text-sm text-slate-500 truncate">{t.description}</p>
-                  ) : null}
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => handleToggle(t.id as unknown as string, t.completed)}
-                    disabled={busyId === t.id}
-                    className={`inline-flex items-center rounded-md px-3 py-1.5 text-sm border shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${t.completed ? "bg-white border-slate-300 text-slate-700 hover:bg-slate-50" : "bg-blue-600 border-blue-600 text-white hover:bg-blue-700"}`}
-                  >
-                    {busyId === t.id ? "Saving..." : t.completed ? "Mark pending" : "Mark done"}
-                  </button>
-                  <button
-                    onClick={() => handleDelete(t.id as unknown as string)}
-                    disabled={busyId === t.id}
-                    className="inline-flex items-center rounded-md px-3 py-1.5 text-sm border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 shadow-sm focus:outline-none focus:ring-2 focus:ring-red-500"
-                  >
-                    {busyId === t.id ? "Deleting..." : "Delete"}
-                  </button>
-                </div>
+                {editingId === (t.id as unknown as string) ? (
+                  <>
+                    <div className="min-w-0 flex-1">
+                      <div className="grid gap-2">
+                        <input
+                          className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                          value={editTitle}
+                          onChange={(e) => setEditTitle(e.target.value)}
+                          placeholder="Title"
+                        />
+                        {editTitle.trim().length === 0 && (
+                          <p className="text-xs text-amber-700">Title is required</p>
+                        )}
+                        <input
+                          className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                          value={editDescription}
+                          onChange={(e) => setEditDescription(e.target.value)}
+                          placeholder="Description (optional)"
+                        />
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => saveEdit(t.id as unknown as string)}
+                        disabled={!canSaveEdit}
+                        className="inline-flex items-center rounded-md px-3 py-1.5 text-sm bg-blue-600 text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      >
+                        {savingEdit ? "Saving..." : "Save"}
+                      </button>
+                      <button
+                        onClick={cancelEdit}
+                        disabled={savingEdit}
+                        className="inline-flex items-center rounded-md px-3 py-1.5 text-sm border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="min-w-0">
+                      <p className="font-medium text-slate-800 truncate flex items-center gap-2">
+                        {t.title}
+                        <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${t.completed ? "bg-green-100 text-green-700" : "bg-amber-100 text-amber-800"}`}>
+                          {t.completed ? "Completed" : "Pending"}
+                        </span>
+                      </p>
+                      {t.description ? (
+                        <p className="text-sm text-slate-500 truncate">{t.description}</p>
+                      ) : null}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => startEdit(t)}
+                        className="inline-flex items-center rounded-md px-3 py-1.5 text-sm border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        onClick={() => handleToggle(t.id as unknown as string, t.completed)}
+                        disabled={busyId === t.id}
+                        className={`inline-flex items-center rounded-md px-3 py-1.5 text-sm border shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${t.completed ? "bg-white border-slate-300 text-slate-700 hover:bg-slate-50" : "bg-blue-600 border-blue-600 text-white hover:bg-blue-700"}`}
+                      >
+                        {busyId === t.id ? "Saving..." : t.completed ? "Mark pending" : "Mark done"}
+                      </button>
+                      <button
+                        onClick={() => handleDelete(t.id as unknown as string)}
+                        disabled={busyId === t.id}
+                        className="inline-flex items-center rounded-md px-3 py-1.5 text-sm border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 shadow-sm focus:outline-none focus:ring-2 focus:ring-red-500"
+                      >
+                        {busyId === t.id ? "Deleting..." : "Delete"}
+                      </button>
+                    </div>
+                  </>
+                )}
               </li>
             ))
           ) : (
