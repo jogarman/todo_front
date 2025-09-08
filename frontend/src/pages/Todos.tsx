@@ -54,13 +54,10 @@ export default function TodosPage() {
   }
 
   useEffect(() => {
-    let cancelled = false;
     (async () => {
       await fetchFirstPage();
     })();
-    return () => {
-      cancelled = true; // reserved for potential aborts
-    };
+    return () => {};
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [limit, completedFilter]);
 
